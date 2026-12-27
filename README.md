@@ -444,7 +444,7 @@ Server environment variables:
 
 ### Vercel frontend + Render API
 
-The Express API must run as a Render web service; deploying only the Vite frontend to Vercel does not create `/api` routes. Configure:
+The Vite frontend runs on Vercel, while the Express API runs as a Render web service. The Render root URL returns API service status; the frontend is served by Vercel. Configure:
 
 1. In Vercel, set `VITE_API_URL` to the Render service's public base URL (for example, `https://your-api.onrender.com`) and redeploy so the frontend build uses it.
 2. In Render, set `APP_URL` to the deployed Vercel frontend origin (for example, `https://starr-health-claims-copilot-1.vercel.app`). The API uses this to allow browser requests via CORS.

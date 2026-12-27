@@ -5,8 +5,6 @@ dotenv.config({ path: ".env.server" });
 // server.ts
 import cors from "cors";
 import express2 from "express";
-import fs7 from "node:fs";
-import path6 from "node:path";
 
 // server/api/routes.ts
 import crypto8 from "node:crypto";
@@ -4270,10 +4268,17 @@ async function bootstrap() {
   const app = express2();
   app.set("trust proxy", 1);
   app.use(express2.json({ limit: "2mb" }));
+  app.get("/", (_req, res) => {
+    res.json({ service: "starr-health-claims-api", status: "ok", health: "/healthz" });
+  });
+  app.get("/healthz", (_req, res) => {
+    res.json({ status: "ok" });
+  });
   const allowedOrigins = new Set(
     [
       process.env.APP_URL || "",
       process.env.RENDER_EXTERNAL_URL || "",
+      process.env.RENDER_EXTERNAL_HOSTNAME ? `https://${process.env.RENDER_EXTERNAL_HOSTNAME}` : "",
       "http://localhost:3000",
       "http://127.0.0.1:3000",
       `http://localhost:${PORT}`,
@@ -4296,15 +4301,6 @@ async function bootstrap() {
     res.status(403).json({ error: "Access to private workspace attachments is blocked." });
   });
   app.use("/api", apiRouter);
-  if (process.env.NODE_ENV === "production") {
-    const distDir = path6.resolve(process.cwd(), "dist");
-    if (fs7.existsSync(distDir)) {
-      app.use(express2.static(distDir));
-      app.get("*", (_req, res) => {
-        res.sendFile(path6.resolve(distDir, "index.html"));
-      });
-    }
-  }
   app.use((err, _req, res, _next) => {
     console.error("[server error]", err?.message || err);
     const status = err?.status || (err?.message?.includes("Only PDF") ? 400 : 500);
@@ -4314,4 +4310,7 @@ async function bootstrap() {
     console.log(`[starr-copilot] Server listening on http://localhost:${PORT}`);
   });
 }
-void bootstrap();
+void bootstrap().catch((error) => {
+  console.error("[starr-copilot] Fatal startup error", error);
+  process.exit(1);
+});

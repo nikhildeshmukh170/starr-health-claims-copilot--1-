@@ -1,8 +1,6 @@
 import './server/loadEnv.js';
 import cors from 'cors';
 import express from 'express';
-import fs from 'node:fs';
-import path from 'node:path';
 import { apiRouter } from './server/api/routes.js';
 import { ensureEnvAdmin } from './server/auth.js';
 import { startBackgroundWorker } from './server/jobs/queue.js';
@@ -21,6 +19,14 @@ async function bootstrap(): Promise<void> {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '2mb' }));
+
+  app.get('/', (_req, res) => {
+    res.json({ service: 'starr-health-claims-api', status: 'ok', health: '/healthz' });
+  });
+
+  app.get('/healthz', (_req, res) => {
+    res.json({ status: 'ok' });
+  });
 
   const allowedOrigins = new Set<string>(
     [
@@ -55,16 +61,6 @@ async function bootstrap(): Promise<void> {
 
   app.use('/api', apiRouter);
 
-  if (process.env.NODE_ENV === 'production') {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    if (fs.existsSync(distDir)) {
-      app.use(express.static(distDir));
-      app.get('*', (_req, res) => {
-        res.sendFile(path.resolve(distDir, 'index.html'));
-      });
-    }
-  }
-
   app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error('[server error]', err?.message || err);
     const status = err?.status || (err?.message?.includes('Only PDF') ? 400 : 500);
@@ -76,4 +72,7 @@ async function bootstrap(): Promise<void> {
   });
 }
 
-void bootstrap();
+void bootstrap().catch((error) => {
+  console.error('[starr-copilot] Fatal startup error', error);
+  process.exit(1);
+});
