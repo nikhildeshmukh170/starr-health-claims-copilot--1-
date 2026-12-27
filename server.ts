@@ -25,6 +25,8 @@ async function bootstrap(): Promise<void> {
   const allowedOrigins = new Set<string>(
     [
       process.env.APP_URL || '',
+      process.env.RENDER_EXTERNAL_URL || '',
+      process.env.RENDER_EXTERNAL_HOSTNAME ? `https://${process.env.RENDER_EXTERNAL_HOSTNAME}` : '',
       'http://localhost:3000',
       'http://127.0.0.1:3000',
       `http://localhost:${PORT}`,

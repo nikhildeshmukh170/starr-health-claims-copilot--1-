@@ -4273,6 +4273,7 @@ async function bootstrap() {
   const allowedOrigins = new Set(
     [
       process.env.APP_URL || "",
+      process.env.RENDER_EXTERNAL_URL || "",
       "http://localhost:3000",
       "http://127.0.0.1:3000",
       `http://localhost:${PORT}`,
