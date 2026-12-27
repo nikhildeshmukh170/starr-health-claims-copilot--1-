@@ -1,0 +1,6 @@
+{
+  "name": "Starr Health Claims Copilot",
+  "description": "Enterprise health insurance claims adjudication platform with deterministic rules, document intelligence, fraud detection, SOAP core integration, and M7 policy versioning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

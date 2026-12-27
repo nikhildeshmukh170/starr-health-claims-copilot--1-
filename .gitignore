@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.local
+storage/dataset/
+storage/uploads/
+storage/db.json
+public/assets/aistudio/
+*.log
+.DS_Store
+coverage/
