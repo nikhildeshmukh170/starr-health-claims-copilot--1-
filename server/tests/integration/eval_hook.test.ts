@@ -2,8 +2,8 @@ import express from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { apiRouter } from '../../server/api/routes.js';
-import { store } from '../../server/store.js';
+import { apiRouter } from '../../api/routes.js';
+import { store } from '../../store.js';
 
 let server: http.Server;
 let baseUrl: string;

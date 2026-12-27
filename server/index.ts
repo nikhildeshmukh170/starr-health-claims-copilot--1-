@@ -1,11 +1,11 @@
-import './server/loadEnv.js';
+import './loadEnv.js';
 import cors from 'cors';
 import express from 'express';
-import { apiRouter } from './server/api/routes.js';
-import { ensureEnvAdmin } from './server/auth.js';
-import { startBackgroundWorker } from './server/jobs/queue.js';
-import { seedFromRealDataset } from './server/seed.js';
-import { store } from './server/store.js';
+import { apiRouter } from './api/routes.js';
+import { ensureEnvAdmin } from './auth.js';
+import { startBackgroundWorker } from './jobs/queue.js';
+import { seedFromRealDataset } from './seed.js';
+import { store } from './store.js';
 
 const PORT = Number(process.env.PORT || (process.env.NODE_ENV === 'production' ? '3000' : '3001'));
 

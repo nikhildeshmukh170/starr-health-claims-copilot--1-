@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { runFraudChecks } from '../../server/fraud/engine.js';
-import { StarrSoapClient } from '../../server/integrations/soap/client.js';
-import type { ClaimDocumentRecord, ClaimLineItemRecord, ClaimRecord, PolicyRecord } from '../../server/types.js';
+import { runFraudChecks } from '../../fraud/engine.js';
+import { StarrSoapClient } from '../../integrations/soap/client.js';
+import type { ClaimDocumentRecord, ClaimLineItemRecord, ClaimRecord, PolicyRecord } from '../../types.js';
 
 function baseClaim(overrides: Partial<ClaimRecord> = {}): ClaimRecord {
   return {

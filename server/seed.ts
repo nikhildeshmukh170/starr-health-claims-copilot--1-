@@ -62,11 +62,11 @@ export function seedFromRealDataset(): void {
 
   const indexData = readJsonIfExists<ClaimsIndexItem[]>([
     path.resolve(DATASET_DIR, 'claims_index.json'),
-    path.resolve(process.cwd(), 'public/assets/aistudio/claims_index_63825696.json'),
+    path.resolve(process.cwd(), '../public/assets/aistudio/claims_index_63825696.json'),
   ]);
   const goldData = readJsonIfExists<GoldSetItem[]>([
     path.resolve(DATASET_DIR, 'gold_set_20.json'),
-    path.resolve(process.cwd(), 'public/assets/aistudio/gold_set_20_179ae163.json'),
+    path.resolve(process.cwd(), '../public/assets/aistudio/gold_set_20_179ae163.json'),
   ]);
 
   if (!indexData || indexData.length === 0) {

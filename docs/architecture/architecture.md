@@ -9,7 +9,7 @@ Starr Health processes ~40,000 health insurance claims per month across scanned 
 Browser (React + TS + Vite + TanStack Query + Recharts)
         │  REST / JSON (Bearer session token in memory)
         ▼
-Node.js + Express API Server (server.ts)
+Node.js + Express API Server (server/index.ts)
   ├── Auth & RBAC Middleware (scrypt + HMAC session tokens)
   ├── Evaluation Hook (POST /api/eval/claims, gated by ENABLE_EVAL_API=true, SSRF guard)
   ├── Private Document Storage Streamer (path-confinement verified)
@@ -36,7 +36,7 @@ Node.js + Express API Server (server.ts)
   5. Cross-claim duplicate hash/metadata detection, impossible dates, total mismatch, and identity mismatch.
 
 ## 4. Database Design
-Full production PostgreSQL DDL lives in `database/migrations/001_initial_schema.sql` covering all 18 required tables: `users`, `claims`, `claim_documents`, `document_pages`, `extracted_fields`, `claim_line_items`, `policies`, `policy_clauses`, `policy_rule_versions`, `adjudications`, `adjudication_line_items`, `fraud_signals`, `processing_jobs`, `officer_actions`, `audit_events`, `soap_submissions`, `evaluation_runs`, and `evaluation_cases`.
+Full production PostgreSQL DDL lives in `server/database/migrations/001_initial_schema.sql` covering all 18 required tables: `users`, `claims`, `claim_documents`, `document_pages`, `extracted_fields`, `claim_line_items`, `policies`, `policy_clauses`, `policy_rule_versions`, `adjudications`, `adjudication_line_items`, `fraud_signals`, `processing_jobs`, `officer_actions`, `audit_events`, `soap_submissions`, `evaluation_runs`, and `evaluation_cases`.
 In local/preview runtime without a hosted PostgreSQL URL, the server operates against a transactional atomic JSON store (`storage/db.json`) keeping full schema parity.
 
 ## 5. Security & India Data Residency

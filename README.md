@@ -47,7 +47,7 @@ flowchart TB
         UI["Operations Console (12 Pages)<br/>Queue · Workspace · Adjudication · Fraud · Policies · SOAP · Evals · Audit"]
     end
 
-    subgraph API["Node.js + Express API Server (server.ts)"]
+    subgraph API["Node.js + Express API Server (server/index.ts)"]
         AUTH["Auth & RBAC<br/>scrypt + HMAC Bearer"]
         ROUTES["REST API Routes<br/>Zod Validation · Rate Limit"]
         EVALHOOK["Eval Hook<br/>POST /api/eval/claims<br/>ENABLE_EVAL_API=true + SSRF Guard"]
@@ -92,7 +92,7 @@ flowchart TB
 
 ### Runtime Architecture Notes
 - **Frontend (`src/`)**: Modular React 19 SPA with React Router, TanStack Query, Lucide icons, and Recharts. No long-running OCR or SOAP logic runs in the browser.
-- **API & Worker Split**: `server.ts` serves REST APIs, private document streams, and compiled frontend assets in production. Background processing runs via `server/jobs/queue.ts` and `server/workers/worker.ts` (can also run independently via `npm run worker`).
+- **API & Worker Split**: `server/index.ts` serves REST APIs and private document streams. The frontend is deployed independently from the repository root to Vercel. Background processing runs via `server/jobs/queue.ts` and `server/workers/worker.ts` (can also run independently via `npm run worker`).
 - **Provider Abstraction**: `server/providers/gemini.ts` isolates OCR/extraction and policy explanation behind `OCR_PROVIDER` / `LLM_PROVIDER` (`gemini` | `disabled`), allowing safe manual-review fallback when AI providers are unavailable.
 
 ---
@@ -286,8 +286,8 @@ Production PostgreSQL / Supabase SQL artifacts are included:
 
 | File | Purpose |
 |---|---|
-| `database/migrations/001_initial_schema.sql` | 18-table relational schema (`users`, `claims`, `claim_documents`, `document_pages`, `extracted_fields`, `claim_line_items`, `policies`, `policy_clauses`, `policy_rule_versions`, `adjudications`, `adjudication_line_items`, `fraud_signals`, `processing_jobs`, `officer_actions`, `audit_events`, `soap_submissions`, `evaluation_runs`, `evaluation_cases`) |
-| `database/migrations/002_rls_and_indexes.sql` | Append-only `audit_events` trigger, immutable `adjudications` trigger, 6 scale indexes, RLS enabled, `REVOKE ALL ... FROM anon` |
+| `server/database/migrations/001_initial_schema.sql` | 18-table relational schema (`users`, `claims`, `claim_documents`, `document_pages`, `extracted_fields`, `claim_line_items`, `policies`, `policy_clauses`, `policy_rule_versions`, `adjudications`, `adjudication_line_items`, `fraud_signals`, `processing_jobs`, `officer_actions`, `audit_events`, `soap_submissions`, `evaluation_runs`, `evaluation_cases`) |
+| `server/database/migrations/002_rls_and_indexes.sql` | Append-only `audit_events` trigger, immutable `adjudications` trigger, 6 scale indexes, RLS enabled, `REVOKE ALL ... FROM anon` |
 | `database/seeds/001_policy_rules_and_clauses.sql` | Seeds `policy_rule_versions` (`v1`, `v2`) and core `policy_clauses` |
 
 > **Runtime Note:** In this development/preview environment, `server/store.ts` persists schema-equivalent state to an atomic local JSON file (`storage/db.json`) so the app runs standalone without external DB credentials. Swap `server/store.ts` for a live PostgreSQL (`pg`) adapter and `SELECT ... FOR UPDATE SKIP LOCKED` worker polling before multi-replica production deployment.
@@ -299,10 +299,10 @@ Production PostgreSQL / Supabase SQL artifacts are included:
 - **Authentication & RBAC**: Password hashing via `scrypt`, HMAC-signed Bearer session tokens in memory, role checks (`admin`, `officer`, viewer).
 - **SSRF Defense (`POST /api/eval/claims`)**: Allows HTTP/HTTPS only; DNS-resolves hostnames and blocks loopback, RFC1918 private ranges, link-local/cloud metadata (`169.254.0.0/16`), CGNAT (`100.64.0.0/10`), and IPv4-mapped IPv6 (`::ffff:`); manually re-validates redirects (max 3 hops); enforces a 15 MB per-file download cap.
 - **Private Document Streaming**: `GET /api/documents/:docId/content` enforces `path.resolve` + `path.sep` confinement and sets `X-Content-Type-Options: nosniff`.
-- **CORS Allowlist**: Reflects only `APP_URL` and local development origins (`server.ts`).
+- **CORS Allowlist**: Reflects only `APP_URL` and local development origins (`server/index.ts`).
 - **Rate Limiting**: Applied to API routes via `express-rate-limit`.
-- **Blocked Workspace Assets**: `server.ts` blocks HTTP requests to `/assets/aistudio/*` with `403`, and `.gitignore` excludes `public/assets/aistudio/`, `.env`, `storage/dataset/`, `storage/uploads/`, and `storage/db.json`.
-  - **Important:** Vite still copies `public/` into `dist/` during `npm run build` — delete or exclude `public/assets/aistudio/` before serving `dist/` directly from a static host or CDN.
+- **Blocked Workspace Assets**: `server/index.ts` blocks HTTP requests to `/assets/aistudio/*` with `403`, and `.gitignore` excludes `public/assets/aistudio/`, `.env`, and backend runtime storage.
+  - **Important:** Vite copies `public/` into the frontend build; do not put private backend data in `public/assets/`.
 - **India Data Residency**: Production deployments **must** pin PostgreSQL/Supabase, encrypted object storage, backups, and compute to an India region (e.g., `ap-south-1` Mumbai). Do not send patient documents to external cloud AI providers without explicit client approval; set `OCR_PROVIDER=disabled` to route documents to on-prem OCR or manual officer review.
 
 ---
@@ -311,73 +311,45 @@ Production PostgreSQL / Supabase SQL artifacts are included:
 
 ```text
 .
-├── server.ts                          # Express entrypoint, CORS allowlist, security guards, Vite/static serve
-├── server/
-│   ├── api/routes.ts                  # REST API, Zod validation, SSRF-hardened eval hook, doc streaming
-│   ├── auth.ts                        # scrypt password hashing, HMAC session tokens, RBAC middleware
-│   ├── store.ts                       # Atomic local store + append-only audit logger
-│   ├── seed.ts                        # Dataset importer & initial data loader
-│   ├── types.ts                       # Shared backend TypeScript contracts
-│   ├── ingestion/pipeline.ts          # Multi-doc ingestion, OCR/SOAP orchestration, finalized-claim guard
-│   ├── jobs/queue.ts                  # Persistent job queue with checkpoints, retry backoff & dead-letter
-│   ├── workers/worker.ts              # Standalone background worker process
-│   ├── providers/gemini.ts            # Configurable OCR/LLM adapter (@google/genai) + fallback
-│   ├── fraud/engine.ts                # Duplicate bill, impossible dates, total & identity mismatch checks
-│   ├── policy/library.ts              # Verbatim clauses from Smart, Family, Senior PDFs + M7 addendum
-│   ├── evals/runner.ts                # Gold-20 + 8 M7 fixture evaluation runner
-│   ├── integrations/soap/client.ts    # SOAP 1.1 client (Login, GetPolicy, Submit, Status)
-│   └── rules/
-│       ├── version.ts                 # Admission-date selector (v1 < 2027-01-01 <= v2)
-│       ├── daycare.ts                 # Day-care detection (text or same-day in v2)
-│       ├── waitingPeriods.ts          # Clauses 3.1 / 3.2
-│       ├── nonPayables.ts             # Clause 5.1
-│       ├── roomRent.ts                # Clauses 4.1 / 4.2 (waived for v2 day-care)
-│       ├── subLimits.ts               # Clause 4.3 (cataract sub-limit)
-│       ├── copay.ts                   # Clause 6.1 + M7 +15% non-network, 30% cap
-│       └── engine.ts                  # Sequential integer-paise orchestrator
-├── src/
-│   ├── App.tsx                        # Routes & QueryClient setup
+├── src/                               # Frontend source (Vercel)
+│   ├── App.tsx                        # Routes and QueryClient setup
 │   ├── main.tsx                       # React entrypoint
-│   ├── index.css                      # Tailwind CSS v4 styles
-│   ├── layouts/AppShell.tsx           # Persistent navigation shell
-│   ├── components/StatusText.tsx      # Semantic status indicator component
-│   ├── context/AuthContext.tsx        # In-memory Bearer session state
+│   ├── context/                       # Frontend auth state
 │   ├── services/api.ts                # Typed REST API client
-│   ├── types/index.ts                 # Frontend TypeScript interfaces
-│   ├── utils/format.ts                # INR / date formatting helpers
-│   └── pages/                         # 12 operational screens
-│       ├── LoginPage.tsx
-│       ├── DashboardPage.tsx
-│       ├── ClaimsQueuePage.tsx
-│       ├── ClaimWorkspacePage.tsx
-│       ├── AdjudicationWorkbenchPage.tsx
-│       ├── DocumentsPage.tsx
-│       ├── FraudCentrePage.tsx
-│       ├── PolicyLibraryPage.tsx
-│       ├── SoapIntegrationPage.tsx
-│       ├── EvaluationCentrePage.tsx
-│       ├── AuditTrailPage.tsx
-│       └── SettingsPage.tsx
-├── database/
-│   ├── migrations/
-│   │   ├── 001_initial_schema.sql
-│   │   └── 002_rls_and_indexes.sql
-│   └── seeds/
-│       └── 001_policy_rules_and_clauses.sql
+│   └── pages/                         # Application screens
+├── public/                            # Frontend public assets
+├── index.html                         # Vite frontend entry
+├── vite.config.ts                     # Frontend build and local API proxy
+├── package.json                       # Frontend package and scripts
+├── package-lock.json                  # Frontend dependency lock
+├── server/                            # Independent backend package (Render root)
+│   ├── package.json                   # Backend dependencies and scripts
+│   ├── package-lock.json              # Backend dependency lock
+│   ├── index.ts                       # Express API entrypoint
+│   ├── .env.example                   # Backend-only environment template
+│   ├── api/routes.ts                  # REST API, validation, eval hook and doc streaming
+│   ├── auth.ts                        # Password hashing, session tokens and RBAC
+│   ├── store.ts                       # Atomic local store and audit logger
+│   ├── seed.ts                        # Dataset importer and initial data loader
+│   ├── types.ts                       # Backend TypeScript contracts
+│   ├── ingestion/                      # Document ingestion and OCR/SOAP orchestration
+│   ├── jobs/                           # Persistent background job queue
+│   ├── workers/                        # Standalone worker process
+│   ├── providers/                      # OCR/LLM providers
+│   ├── fraud/                          # Fraud and quality checks
+│   ├── policy/                         # Policy library
+│   ├── evals/                          # Evaluation runner
+│   ├── integrations/                   # SOAP integration
+│   ├── rules/                          # Deterministic claims rules
+│   ├── database/                       # Backend migrations and seeds
+│   └── tests/                          # Backend unit and integration tests
 ├── docs/
 │   ├── api/api-contract.md
 │   └── architecture/
 │       ├── architecture.md
 │       └── rollout-plan.md
-├── tests/
-│   ├── unit/
-│   │   ├── rules.test.ts              # 18 tests (M7 boundaries, day-care, DOB age, co-pay cap, fraud gate)
-│   │   └── fraud_and_soap.test.ts     # 6 tests (duplicate rules, mismatch, SOAP retry/idempotency)
-│   └── integration/
-│       └── eval_hook.test.ts          # 4 tests (gating, SSRF, exact schema + claim_type, async queue)
-├── Dockerfile
 ├── CHANGELOG.md
-└── .env.example
+└── README.md
 ```
 
 ---
@@ -385,15 +357,18 @@ Production PostgreSQL / Supabase SQL artifacts are included:
 ## Quickstart & Commands
 
 ```bash
-# 1. Install dependencies
-npm install
+# 1. Install frontend and backend dependencies independently
+npm ci
+cd server
+npm ci
+cd ..
 
-# 2. Configure frontend and server environment separately
+# 2. Configure frontend and backend environment separately
 cp .env.example .env
-cp .env.server.example .env.server
-# Put browser-safe frontend settings in .env; keep API keys and credentials in .env.server
+cp server/.env.example server/.env
+# Keep API keys and credentials in server/.env; never put them in frontend .env
 
-# 3. Start the API server (port 3001)
+# 3. Start the API server (port 3001) from the repository root
 npm run dev:api
 
 # 4. In a second terminal, start the frontend (port 3000)
@@ -403,19 +378,19 @@ npm run dev
 | Script | Command | Purpose |
 |---|---|---|
 | `npm run dev` | `vite --host 0.0.0.0 --port 3000` | Frontend dev server on port `3000`; proxies API requests to port `3001` |
-| `npm run dev:api` | `tsx server.ts` | Express API server on port `3001` |
-| `npm run build` | `vite build && esbuild server.ts ...` | Production client (`dist/`) + server (`dist-server/server.mjs`) |
-| `npm start` | `node dist-server/server.mjs` | Run compiled production server |
-| `npm run worker` | `tsx server/workers/worker.ts` | Run standalone background queue worker |
-| `npm test` | `vitest run` | Run all unit & integration tests |
-| `npm run lint` | `tsc --noEmit` | Strict TypeScript check |
-| `npm run clean` | `rm -rf dist dist-server server.js` | Remove build artifacts |
+| `npm run dev:api` | `npm --prefix server run dev` | Express API server on port `3001` |
+| `npm run build` | `vite build` | Production frontend (`dist/`) for Vercel |
+| `npm run build:api` | `npm --prefix server run build` | Build backend only (`server/dist/`) |
+| `npm run start:api` | `npm --prefix server start` | Run compiled backend |
+| `npm run worker` | `npm --prefix server run worker` | Run standalone background queue worker |
+| `npm test` | `npm --prefix server test` | Run backend unit & integration tests |
+| `npm run lint` / `npm run lint:api` | `tsc --noEmit` in each package | Typecheck frontend / backend |
 
 ---
 
 ## Environment Variables
 
-Frontend settings are defined in [`.env.example`](.env.example); server settings are defined in [`.env.server.example`](.env.server.example). Copy these to `.env` and `.env.server` respectively. The frontend `.env` is loaded by Vite; the API and standalone worker load `.env.server`. Never put secrets in frontend variables (especially `VITE_*`) or commit local env files.
+Frontend settings are defined in [`.env.example`](.env.example); backend settings are defined in [`server/.env.example`](server/.env.example). Copy these to `.env` and `server/.env` respectively. Vite loads the frontend `.env`; the API loads `server/.env`. Never put secrets in frontend variables (especially `VITE_*`) or commit local env files.
 
 | Variable | Default / Example | Purpose |
 |---|---|---|
@@ -444,7 +419,7 @@ Server environment variables:
 
 ### Vercel frontend + Render API
 
-The Vite frontend runs on Vercel, while the Express API (`server.ts` and `server/`) runs as a Render web service. Render uses `npm run build:api`, so it does not build or serve the frontend. The Render root URL returns API service status; the frontend is served by Vercel. Configure:
+The Vite frontend runs on Vercel from the repository root. The Express API runs independently from the `server/` package on Render. Set Render's Root Directory to `server`, Build Command to `npm ci && npm run build`, and Start Command to `npm start`. This keeps frontend build artifacts and dependencies out of the Render deploy. Configure:
 
 1. In Vercel, set `VITE_API_URL` to the Render service's public base URL (for example, `https://your-api.onrender.com`) and redeploy so the frontend build uses it.
 2. In Render, set `APP_URL` to the deployed Vercel frontend origin (for example, `https://starr-health-claims-copilot-1.vercel.app`). The API uses this to allow browser requests via CORS.
@@ -458,7 +433,7 @@ All numbers below were measured directly from `npm test`, `npm run lint`, `npm r
 
 - **Automated Tests**: `3/3` test files, **`28/28` passed** (`rules.test.ts`: 18, `fraud_and_soap.test.ts`: 6, `eval_hook.test.ts`: 4).
 - **TypeScript (`tsc --noEmit`)**: `0` errors.
-- **Production Build**: Succeeded (`dist/assets/index-D-ckTCYO.js` 1,135.68 kB, `dist-server/server.mjs` 157.5 kB).
+- **Production Builds**: Frontend (`npm run build`) and backend (`cd server && npm run build`) are built independently.
 
 | Suite | Mode | Total | Decision Accuracy | Exact Payable Match | MAE (INR) | M7 Fixtures | Gold-20 (no live OCR) |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -474,8 +449,8 @@ All numbers below were measured directly from `npm test`, `npm run lint`, `npm r
 
 Before deploying to production or publishing to a public GitHub repository, address these unresolved items:
 
-1. **Exclude/remove `public/assets/aistudio/`** before static deploys — `server.ts` blocks HTTP access with `403`, but Vite copies `public/` into `dist/` during `npm run build` (and that folder contains an attached README referencing a sandbox password plus dataset JSONs).
-2. **Swap `storage/db.json` for live PostgreSQL** using `database/migrations/001_initial_schema.sql`, `002_rls_and_indexes.sql`, and `SELECT ... FOR UPDATE SKIP LOCKED` workers for multi-replica reliability.
+1. **Keep private data out of frontend assets** — Vite publishes files under `public/`; private claim data belongs in backend storage.
+2. **Swap `server/storage/db.json` for live PostgreSQL** using `server/database/migrations/001_initial_schema.sql`, `002_rls_and_indexes.sql`, and `SELECT ... FOR UPDATE SKIP LOCKED` workers for multi-replica reliability.
 3. **Wire hosted Supabase Auth & private object storage** (India region `ap-south-1`) to replace local `scrypt`/disk storage.
 4. **Run live OCR across all 20 gold-set claims** to measure real field F1, payable MAE, and per-claim cost.
 5. **Verify live SOAP `SubmitClaimDecision`** against a dedicated non-production test claim slot before enabling automated submission.
@@ -490,4 +465,4 @@ Before deploying to production or publishing to a public GitHub repository, addr
 - **REST API & Eval Hook Contract:** [`docs/api/api-contract.md`](docs/api/api-contract.md)
 - **5-Day Pilot Rollout Plan:** [`docs/architecture/rollout-plan.md`](docs/architecture/rollout-plan.md)
 - **M7 & QA Changelog:** [`CHANGELOG.md`](CHANGELOG.md)
-- **Database Migrations & Seeds:** `database/migrations/`, `database/seeds/`
+- **Database Migrations & Seeds:** `server/database/migrations/`, `server/database/seeds/`

@@ -239,7 +239,7 @@ export const M7_TEST_FIXTURES: M7FixtureCase[] = [
 export function loadGoldSetEntries(): GoldSetEntry[] {
   const candidates = [
     path.resolve(DATASET_DIR, 'gold_set_20.json'),
-    path.resolve(process.cwd(), 'public/assets/aistudio/gold_set_20_179ae163.json'),
+    path.resolve(process.cwd(), '../public/assets/aistudio/gold_set_20_179ae163.json'),
   ];
   for (const p of candidates) {
     if (fs.existsSync(p)) {

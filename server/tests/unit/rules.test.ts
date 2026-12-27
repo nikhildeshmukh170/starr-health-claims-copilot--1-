@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { selectRulesVersion } from '../../server/rules/version.js';
-import { classifyClaimType } from '../../server/rules/daycare.js';
-import { adjudicateClaim } from '../../server/rules/engine.js';
-import type { ClaimLineItemRecord, ClaimRecord, PlanCode, PolicyRecord } from '../../server/types.js';
+import { selectRulesVersion } from '../../rules/version.js';
+import { classifyClaimType } from '../../rules/daycare.js';
+import { adjudicateClaim } from '../../rules/engine.js';
+import type { ClaimLineItemRecord, ClaimRecord, PlanCode, PolicyRecord } from '../../types.js';
 
 function makePolicy(planCode: PlanCode, overrides: Partial<PolicyRecord> = {}): PolicyRecord {
   return {

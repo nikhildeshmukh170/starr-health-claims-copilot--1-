@@ -6,6 +6,8 @@ dist/
 storage/dataset/
 storage/uploads/
 storage/db.json
+server/storage/
+server/dist/
 public/assets/aistudio/
 *.log
 .DS_Store
