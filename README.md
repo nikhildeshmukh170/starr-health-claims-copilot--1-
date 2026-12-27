@@ -417,6 +417,15 @@ Server environment variables:
 | `GEMINI_MODEL` | `gemini-helium` | Model identifier used by `server/providers/gemini.ts` |
 | `TOTAL_MISMATCH_TOLERANCE_INR` | `50` | Rounding tolerance before flagging `total_mismatch` |
 
+### Admin login setup
+
+> **Admin access is configured on the backend. Do not publish the admin password in this README, source control, or Vercel environment variables.**
+
+- **Render:** Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` as secret environment variables in the Render backend service. Use a unique, strong password. `ADMIN_EMAIL` defaults to `admin@starrhealth.local` if omitted.
+- **Local development:** Put your own `ADMIN_EMAIL` and `ADMIN_PASSWORD` values in `server/.env`. Never commit this file.
+- If no admin is configured and the database has no users yet, the login screen offers first-time administrator setup. Complete that setup once; subsequent attempts are rejected.
+- If the credentials shared during setup were real or have been used on a public service, rotate the password in Render immediately. If it was committed or otherwise exposed, replace it rather than reusing it.
+
 ### Vercel frontend + Render API
 
 The Vite frontend runs on Vercel from the repository root. The Express API runs independently from the `server/` package on Render. Set Render's Root Directory to `server`, Build Command to `npm ci && npm run build`, and Start Command to `npm start`. This keeps frontend build artifacts and dependencies out of the Render deploy. Configure:
