@@ -1,4 +1,9 @@
 let inMemoryToken: string | null = null;
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+function apiUrl(path: string): string {
+  return `${API_BASE_URL}/api${path}`;
+}
 
 export function setAuthToken(token: string | null): void {
   inMemoryToken = token;
@@ -10,7 +15,7 @@ export function getAuthToken(): string | null {
 
 export function getDocumentUrl(docId: string): string {
   const token = inMemoryToken ? `?token=${encodeURIComponent(inMemoryToken)}` : '';
-  return `/api/documents/${encodeURIComponent(docId)}/content${token}`;
+  return `${apiUrl(`/documents/${encodeURIComponent(docId)}/content`)}${token}`;
 }
 
 export class ApiError extends Error {
@@ -36,7 +41,7 @@ export async function apiRequest<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(apiUrl(path), {
     ...options,
     headers,
   });

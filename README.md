@@ -419,7 +419,7 @@ Frontend settings are defined in [`.env.example`](.env.example); server settings
 
 | Variable | Default / Example | Purpose |
 |---|---|---|
-| `VITE_API_URL` | `http://localhost:3001` | API target used by the Vite development proxy |
+| `VITE_API_URL` | `http://localhost:3001` locally; Render service URL in production | Public API base URL used by the frontend and Vite development proxy. Set this in Vercel's build environment (for example, `https://your-api.onrender.com`); do not add `/api`. |
 
 Server environment variables:
 
@@ -441,6 +441,14 @@ Server environment variables:
 | `OCR_PROVIDER` / `LLM_PROVIDER` | `gemini` \| `disabled` | Toggle AI provider or force manual-review fallback |
 | `GEMINI_MODEL` | `gemini-helium` | Model identifier used by `server/providers/gemini.ts` |
 | `TOTAL_MISMATCH_TOLERANCE_INR` | `50` | Rounding tolerance before flagging `total_mismatch` |
+
+### Vercel frontend + Render API
+
+The Express API must run as a Render web service; deploying only the Vite frontend to Vercel does not create `/api` routes. Configure:
+
+1. In Vercel, set `VITE_API_URL` to the Render service's public base URL (for example, `https://your-api.onrender.com`) and redeploy so the frontend build uses it.
+2. In Render, set `APP_URL` to the deployed Vercel frontend origin (for example, `https://starr-health-claims-copilot-1.vercel.app`). The API uses this to allow browser requests via CORS.
+3. Keep the Render service's server-side credentials and database settings in Render environment variables; never put them in `VITE_*` variables.
 
 ---
 

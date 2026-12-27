@@ -1,5 +1,8 @@
+// server/loadEnv.ts
+import dotenv from "dotenv";
+dotenv.config({ path: ".env.server" });
+
 // server.ts
-import "dotenv/config";
 import cors from "cors";
 import express2 from "express";
 import fs7 from "node:fs";
@@ -451,7 +454,7 @@ function getGeminiClient() {
   });
 }
 function getModel() {
-  return process.env.GEMINI_MODEL || "gemini-helium";
+  return process.env.GEMINI_MODEL || "gemini-2.5-flash";
 }
 function isGeminiConfigured() {
   return Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== "MY_GEMINI_API_KEY");
@@ -2863,6 +2866,32 @@ apiRouter.post("/eval/claims", async (req, res) => {
   const { claim_id, policy_number, files, network } = parsed.data;
   const db = store.get();
   const now = (/* @__PURE__ */ new Date()).toISOString();
+  const downloadedFiles = [];
+  const errors = [];
+  for (const fileUrl of files) {
+    try {
+      const info = await downloadFileSafely(fileUrl, UPLOADS_DIR);
+      downloadedFiles.push(info);
+    } catch (err) {
+      errors.push(`${fileUrl}: ${err?.message || "Download failed"}`);
+    }
+  }
+  if (downloadedFiles.length === 0) {
+    store.appendAudit({
+      claim_id: null,
+      actor: "eval_hook",
+      event_type: "eval_claim_rejected",
+      details: {
+        requested_claim_id: claim_id,
+        policy_number,
+        files_requested: files.length,
+        files_downloaded: 0,
+        download_errors: errors
+      }
+    });
+    res.status(400).json({ error: "All supplied file URLs failed safe download validation", details: errors });
+    return;
+  }
   let claim = db.claims.find((c) => c.id === claim_id);
   if (!claim) {
     claim = {
@@ -2908,28 +2937,22 @@ apiRouter.post("/eval/claims", async (req, res) => {
     claim.updated_at = now;
   }
   const downloadedDocs = [];
-  const errors = [];
-  for (const fileUrl of files) {
-    try {
-      const info = await downloadFileSafely(fileUrl, UPLOADS_DIR);
-      const doc = {
-        id: crypto8.randomUUID(),
-        claim_id,
-        filename: info.filename,
-        storage_path: info.storagePath,
-        mime_type: info.mimeType,
-        size_bytes: info.sizeBytes,
-        sha256_hash: info.sha256,
-        bill_number_normalized: null,
-        page_count: 1,
-        ocr_status: "pending",
-        uploaded_at: now
-      };
-      db.claim_documents.push(doc);
-      downloadedDocs.push(doc);
-    } catch (err) {
-      errors.push(`${fileUrl}: ${err?.message || "Download failed"}`);
-    }
+  for (const info of downloadedFiles) {
+    const doc = {
+      id: crypto8.randomUUID(),
+      claim_id,
+      filename: info.filename,
+      storage_path: info.storagePath,
+      mime_type: info.mimeType,
+      size_bytes: info.sizeBytes,
+      sha256_hash: info.sha256,
+      bill_number_normalized: null,
+      page_count: 1,
+      ocr_status: "pending",
+      uploaded_at: now
+    };
+    db.claim_documents.push(doc);
+    downloadedDocs.push(doc);
   }
   store.appendAudit({
     claim_id,
@@ -2943,12 +2966,6 @@ apiRouter.post("/eval/claims", async (req, res) => {
       download_errors: errors
     }
   });
-  if (downloadedDocs.length === 0) {
-    claim.status = "failed";
-    store.persist();
-    res.status(400).json({ error: "All supplied file URLs failed safe download validation", details: errors });
-    return;
-  }
   enqueueClaimJob(claim_id, true);
   store.persist();
   res.status(202).json({
@@ -2968,7 +2985,7 @@ apiRouter.get("/eval/claims/:claimId/status", (req, res) => {
     return;
   }
   const latestJob = db.processing_jobs.find((j) => j.claim_id === claimId);
-  const status = latestJob?.status ?? (claim.status === "reviewed" || claim.status === "submitted" ? "ready" : claim.status === "processing" ? "processing" : claim.status === "failed" ? "failed" : "queued");
+  const status = latestJob?.status ?? (claim.status === "ready" || claim.status === "reviewed" || claim.status === "submitted" ? "ready" : claim.status === "processing" ? "processing" : claim.status === "failed" ? "failed" : "queued");
   const response = { status };
   if (status === "ready") {
     response.result = {
@@ -4243,7 +4260,7 @@ function seedFromRealDataset() {
 }
 
 // server.ts
-var PORT = Number(process.env.PORT || "3000");
+var PORT = Number(process.env.PORT || (process.env.NODE_ENV === "production" ? "3000" : "3001"));
 async function bootstrap() {
   store.ensureDirs();
   store.get();
@@ -4256,6 +4273,8 @@ async function bootstrap() {
   const allowedOrigins = new Set(
     [
       process.env.APP_URL || "",
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
       `http://localhost:${PORT}`,
       `http://127.0.0.1:${PORT}`
     ].map((u) => u.replace(/\/+$/, "")).filter(Boolean)
@@ -4276,15 +4295,7 @@ async function bootstrap() {
     res.status(403).json({ error: "Access to private workspace attachments is blocked." });
   });
   app.use("/api", apiRouter);
-  const isProd = process.env.NODE_ENV === "production";
-  if (!isProd) {
-    const { createServer } = await import("vite");
-    const vite = await createServer({
-      server: { middlewareMode: true },
-      appType: "spa"
-    });
-    app.use(vite.middlewares);
-  } else {
+  if (process.env.NODE_ENV === "production") {
     const distDir = path6.resolve(process.cwd(), "dist");
     if (fs7.existsSync(distDir)) {
       app.use(express2.static(distDir));
