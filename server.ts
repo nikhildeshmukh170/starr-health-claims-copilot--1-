@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './server/loadEnv.js';
 import cors from 'cors';
 import express from 'express';
 import fs from 'node:fs';
@@ -9,7 +9,7 @@ import { startBackgroundWorker } from './server/jobs/queue.js';
 import { seedFromRealDataset } from './server/seed.js';
 import { store } from './server/store.js';
 
-const PORT = Number(process.env.PORT || '3000');
+const PORT = Number(process.env.PORT || (process.env.NODE_ENV === 'production' ? '3000' : '3001'));
 
 async function bootstrap(): Promise<void> {
   store.ensureDirs();
@@ -25,6 +25,8 @@ async function bootstrap(): Promise<void> {
   const allowedOrigins = new Set<string>(
     [
       process.env.APP_URL || '',
+      'http://localhost:3000',
+      'http://127.0.0.1:3000',
       `http://localhost:${PORT}`,
       `http://127.0.0.1:${PORT}`,
     ]
@@ -51,15 +53,7 @@ async function bootstrap(): Promise<void> {
 
   app.use('/api', apiRouter);
 
-  const isProd = process.env.NODE_ENV === 'production';
-  if (!isProd) {
-    const { createServer } = await import('vite');
-    const vite = await createServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
+  if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
     if (fs.existsSync(distDir)) {
       app.use(express.static(distDir));

@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../loadEnv.js';
 import { store } from '../store.js';
 import { processNextQueuedJob, startBackgroundWorker } from '../jobs/queue.js';
 

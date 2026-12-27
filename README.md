@@ -388,17 +388,22 @@ Production PostgreSQL / Supabase SQL artifacts are included:
 # 1. Install dependencies
 npm install
 
-# 2. Configure environment variables
+# 2. Configure frontend and server environment separately
 cp .env.example .env
-# Fill in GEMINI_API_KEY, SOAP_USERNAME, SOAP_PASSWORD, ADMIN_PASSWORD, AUTH_SECRET
+cp .env.server.example .env.server
+# Put browser-safe frontend settings in .env; keep API keys and credentials in .env.server
 
-# 3. Start development server (Express + Vite on port 3000)
+# 3. Start the API server (port 3001)
+npm run dev:api
+
+# 4. In a second terminal, start the frontend (port 3000)
 npm run dev
 ```
 
 | Script | Command | Purpose |
 |---|---|---|
-| `npm run dev` | `tsx server.ts` | Full-stack dev server on port `3000` |
+| `npm run dev` | `vite --host 0.0.0.0 --port 3000` | Frontend dev server on port `3000`; proxies API requests to port `3001` |
+| `npm run dev:api` | `tsx server.ts` | Express API server on port `3001` |
 | `npm run build` | `vite build && esbuild server.ts ...` | Production client (`dist/`) + server (`dist-server/server.mjs`) |
 | `npm start` | `node dist-server/server.mjs` | Run compiled production server |
 | `npm run worker` | `tsx server/workers/worker.ts` | Run standalone background queue worker |
@@ -410,10 +415,17 @@ npm run dev
 
 ## Environment Variables
 
-Defined in [`.env.example`](.env.example) (never commit `.env` or real secrets):
+Frontend settings are defined in [`.env.example`](.env.example); server settings are defined in [`.env.server.example`](.env.server.example). Copy these to `.env` and `.env.server` respectively. The frontend `.env` is loaded by Vite; the API and standalone worker load `.env.server`. Never put secrets in frontend variables (especially `VITE_*`) or commit local env files.
 
 | Variable | Default / Example | Purpose |
 |---|---|---|
+| `VITE_API_URL` | `http://localhost:3001` | API target used by the Vite development proxy |
+
+Server environment variables:
+
+| Variable | Default / Example | Purpose |
+|---|---|---|
+| `PORT` | `3001` | API server listen port in development |
 | `GEMINI_API_KEY` | *(secret)* | Server-side key for OCR/extraction & clause explanations |
 | `APP_URL` | *(host URL)* | Allowed CORS origin & host reference |
 | `AUTH_SECRET` | *(secret)* | HMAC secret for signing session tokens |
